@@ -1,0 +1,23 @@
+[Unit]
+Description=muse-android login page (127.0.0.1:8099, behind nginx)
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+LoadCredential=token:/etc/muse-android-login/token
+LoadCredential=password:/etc/muse-android-login/password
+Environment=APP_TITLE=muse-android
+Environment=PORT=8099
+ExecStart=/usr/bin/python3 /usr/local/lib/muse-android-login/muse-android-login.py
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

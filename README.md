@@ -24,7 +24,7 @@ cd muse-android
 LISTEN_HOST=<server tailnet IP> PHONE_IP=<phone tailnet IP> ./install.sh
 ```
 
-Run it as a normal user; it uses sudo only to install the systemd units. It downloads adb (x86_64; on other architectures `apt install adb` first), clones and builds the fork, writes the config, and enables `ws-scrcpy.service` and `adb-keepalive.timer`. Optional: `PORT` (default 8000), `APP_DIR` (default `~/ws-scrcpy-app`), `SKIP_SYSTEMD=1`. It refuses `LISTEN_HOST=0.0.0.0`, because anyone who can reach the port can control the phone.
+Run it as a normal user; it uses sudo only to install the systemd units. It downloads adb (x86_64; on other architectures `apt install adb` first), clones and builds the fork, writes the config, and enables `ws-scrcpy.service` and `adb-keepalive.timer`. Optional: `PORT` (default 8000), `APP_DIR` (default `~/ws-scrcpy-app`), `SKIP_SYSTEMD=1`, `FULL_FEATURES=1`. By default the build leaves out adb shell, file listing and DevTools, so the web UI can only view and control the screen. It refuses `LISTEN_HOST=0.0.0.0`, because anyone who can reach the port can control the phone.
 
 Pair once:
 
@@ -49,7 +49,24 @@ Test by hand: `PHONE_IP=<phone IP> FORCE_SCAN=1 python3 ~/ws-scrcpy-app/adb-keep
 - Over plain http, use the **H264 Converter** player. WebCodecs appears only on https or localhost (an SSH tunnel to localhost works). Broadway.js showed only a black screen in testing.
 - Wireless debugging must stay on. Android may switch it off after a reboot or a Wi‑Fi change, and nothing on the server can turn it back on.
 - Clipboard: phone → browser syncs automatically; browser → phone is sent when you paste in the stream page.
-- The web UI has no login and, by default, includes adb shell, file listing and DevTools. Keep it on a tailnet you trust, or put an authenticating reverse proxy in front.
+- The web UI itself has no login. Keep it on a tailnet you trust, or put the optional HTTPS proxy with a login page in front (see below).
+
+## Optional: HTTPS, a login page and an iPhone home-screen app
+
+Install with `LISTEN_HOST=127.0.0.1`, then put nginx on the tailnet address. `deploy/nginx-muse-android.conf` does three things:
+
+- **HTTPS** with a certificate from a small local CA. HTTPS also makes the WebCodecs player available. Restrict the CA with a name constraint so that trusting it on your devices cannot be abused for other sites, and delete the CA key after issuing the server certificate:
+  ```bash
+  openssl req -x509 -newkey rsa:3072 -nodes -days 3650 -keyout ca.key -out ca.crt \
+    -subj "/CN=muse-android local CA" -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
+    -addext "keyUsage=critical,keyCertSign,cRLSign" -addext "nameConstraints=critical,permitted;IP:100.64.0.0/255.192.0.0"
+  ```
+  Apple devices: install the CA, then enable it under *Settings › General › About › Certificate Trust Settings* (Mac: Keychain Access › Always Trust).
+- **A login page** (`deploy/login/`, a small Python service on 127.0.0.1:8099) instead of a basic-auth pop-up, so password managers can fill it. A correct password sets a 1-year cookie; nginx sends everyone without it to `/login`. The service reads two systemd credentials from `/etc/muse-android-login/` (root, mode 600): `token` (random, e.g. `openssl rand -hex 16`; the same value goes into nginx's `auth-cookie.conf`) and `password` (`user:pbkdf2_sha256$600000$<salt hex>$<hash hex>`). Ten wrong passwords in 10 minutes pause logins, and nginx rate-limits `/login`.
+- **A PWA** (`deploy/pwa/`): nginx injects the manifest and Apple meta tags into the page. Replace `PHONE_IP` and `LISTEN_HOST` in `manifest.webmanifest`; its `start_url` opens the stream directly. On iPhone: Safari › Share › Add to Home Screen. The home-screen app keeps its own cookies, so it asks for the password once.
+  A service worker (`sw.js`) shows `offline.html` when the server cannot be reached, which usually means Tailscale is off on the phone. Its button runs an iOS Shortcut named `Tailscale 連線` (create it with Tailscale's *Connect* action), and the page reloads by itself once the server answers again.
+
+If nginx binds the tailnet IP, set `net.ipv4.ip_nonlocal_bind=1` so nginx still starts when Tailscale is not up yet.
 
 ## Repository layout
 
@@ -58,6 +75,9 @@ Test by hand: `PHONE_IP=<phone IP> FORCE_SCAN=1 python3 ~/ws-scrcpy-app/adb-keep
 | `install.sh` | installer |
 | `deploy/adb-keepalive.py` | adb keepalive / port rediscovery |
 | `deploy/templates/` | systemd unit templates |
+| `deploy/nginx-muse-android.conf` | optional HTTPS proxy with login page and PWA |
+| `deploy/login/` | login page service |
+| `deploy/pwa/` | PWA manifest and icons |
 | `patches/ws-scrcpy.patch` | the ws-scrcpy changes as a diff against upstream `cd6cea6` |
 | `scrcpy-server/` | clipboard fix (`ClipboardManager.java`), `build.sh` that swaps that one class into the original jar without the Android SDK, the patched jar (sha256 `d2ae9562…72ac`) and the original (`752773d8…b17b`) |
 
@@ -93,7 +113,7 @@ cd muse-android
 LISTEN_HOST=<伺服器的 tailnet IP> PHONE_IP=<手機的 tailnet IP> ./install.sh
 ```
 
-用一般使用者執行，只有安裝 systemd 單元時才會用 sudo。腳本會下載 adb（x86_64；其他架構請先 `apt install adb`）、clone 並 build、寫設定檔，然後啟用 `ws-scrcpy.service` 和 `adb-keepalive.timer`。可選參數：`PORT`（預設 8000）、`APP_DIR`（預設 `~/ws-scrcpy-app`）、`SKIP_SYSTEMD=1`。它不接受 `LISTEN_HOST=0.0.0.0`，因為連得到這個埠的人就能操作手機。
+用一般使用者執行，只有安裝 systemd 單元時才會用 sudo。腳本會下載 adb（x86_64；其他架構請先 `apt install adb`）、clone 並 build、寫設定檔，然後啟用 `ws-scrcpy.service` 和 `adb-keepalive.timer`。可選參數：`PORT`（預設 8000）、`APP_DIR`（預設 `~/ws-scrcpy-app`）、`SKIP_SYSTEMD=1`、`FULL_FEATURES=1`。預設 build 會拿掉 adb shell、檔案瀏覽和 DevTools，網頁只能看畫面、操作手機。它不接受 `LISTEN_HOST=0.0.0.0`，因為連得到這個埠的人就能操作手機。
 
 第一次要配對：
 
@@ -118,7 +138,18 @@ LISTEN_HOST=<伺服器的 tailnet IP> PHONE_IP=<手機的 tailnet IP> ./install.
 - 用 http 開時請選 **H264 Converter** 播放器。WebCodecs 只在 https 或 localhost 底下出現（用 SSH tunnel 連 localhost 可以）。Broadway.js 實測只有黑畫面。
 - 手機的「無線偵錯」必須保持開啟。重開機或換 Wi‑Fi 後 Android 可能會自己關掉它，伺服器端打不開。
 - 剪貼簿：手機複製會自動同步到瀏覽器；瀏覽器到手機要在串流頁面貼上才會送過去。
-- 網頁介面沒有登入，而且預設含 adb shell、檔案瀏覽和 DevTools。請只放在你信任的 tailnet 上，或在前面加一層有驗證的反向代理。
+- 網頁本身沒有登入。請只放在你信任的 tailnet 上，或在前面加上選用的 HTTPS 代理和登入頁（見下）。
+
+## 選用：HTTPS、登入頁、iPhone 桌面 App
+
+用 `LISTEN_HOST=127.0.0.1` 安裝，再讓 nginx 在 tailnet 位址上提供服務。`deploy/nginx-muse-android.conf` 做三件事：
+
+- **HTTPS**：憑證由自建的小 CA 簽發。改用 HTTPS 後，WebCodecs 播放器也會出現。CA 要加上 name constraint，只允許 tailnet 位址（指令見英文段），這樣裝置信任它之後，它也不能被拿去冒充其他網站。簽完伺服器憑證後，把 CA 私鑰刪掉。Apple 裝置要先安裝 CA，再到「設定 › 一般 › 關於本機 › 憑證信任設定」打開完整信任（Mac 則在鑰匙圈存取裡設成「永遠信任」）。
+- **登入頁**（`deploy/login/`，一個在 127.0.0.1:8099 的 Python 小服務）：取代 basic auth 的彈出視窗，讓密碼管理軟體可以自動填。密碼正確後會發一張一年有效的 cookie；沒有這張 cookie 的請求，nginx 一律導到 `/login`。服務會從 `/etc/muse-android-login/`（root，權限 600）讀兩個 systemd credential：`token`（隨機值，例如 `openssl rand -hex 16`，nginx 的 `auth-cookie.conf` 也要填同一個值）和 `password`（格式 `user:pbkdf2_sha256$600000$<salt hex>$<hash hex>`）。10 分鐘內錯 10 次就暫停登入，nginx 也對 `/login` 做了限速。
+- **PWA**（`deploy/pwa/`）：nginx 會把 manifest 和 Apple 的 meta 標籤塞進網頁。把 `manifest.webmanifest` 裡的 `PHONE_IP`、`LISTEN_HOST` 換成實際位址；`start_url` 會直接打開手機畫面。iPhone 上用 Safari › 分享 › 加入主畫面即可。桌面 App 的 cookie 跟 Safari 分開存，所以第一次打開要再登入一次。
+  另有 service worker（`sw.js`）：連不到伺服器時（通常是手機的 Tailscale 沒開）會顯示 `offline.html`。頁面上的按鈕會執行名為「Tailscale 連線」的 iOS 捷徑（用 Tailscale 的「Connect」動作建立）；伺服器一恢復回應，頁面就會自動重新載入。
+
+nginx 綁 tailnet IP 時，要設 `net.ipv4.ip_nonlocal_bind=1`，否則開機時 Tailscale 還沒起來，nginx 會啟動失敗。
 
 ## 檔案
 
@@ -127,6 +158,9 @@ LISTEN_HOST=<伺服器的 tailnet IP> PHONE_IP=<手機的 tailnet IP> ./install.
 | `install.sh` | 安裝腳本 |
 | `deploy/adb-keepalive.py` | adb 自動重連、找回無線偵錯埠 |
 | `deploy/templates/` | systemd 單元範本 |
+| `deploy/nginx-muse-android.conf` | 選用的 HTTPS 代理（含登入頁與 PWA） |
+| `deploy/login/` | 登入頁服務 |
+| `deploy/pwa/` | PWA 的 manifest 與圖示 |
 | `patches/ws-scrcpy.patch` | 對上游 `cd6cea6` 的 ws-scrcpy 修改 |
 | `scrcpy-server/` | 剪貼簿修正（`ClipboardManager.java`）、不需要 Android SDK、只替換那一個 class 的 `build.sh`、修好的 jar（sha256 `d2ae9562…72ac`）與原始 jar（`752773d8…b17b`） |
 

@@ -1,0 +1,26 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>連不上</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0f1630;color:#e8ecf6;font:16px -apple-system,system-ui,sans-serif}
+main{width:min(340px,88vw);text-align:center}
+img{width:72px;height:72px;border-radius:16px}
+h1{font-size:21px;margin:16px 0 8px}
+p{color:#b8c2dc;line-height:1.5;margin:0 0 20px}
+a,button{display:block;width:100%;box-sizing:border-box;font-size:17px;padding:13px;border-radius:10px;text-decoration:none;margin-bottom:12px;font-weight:600}
+.primary{background:#6fd3ff;color:#0f1630;border:0}
+.secondary{background:transparent;color:#e8ecf6;border:1px solid #3a4775}
+small{color:#7f8bb0}
+</style></head><body><main>
+<img src="/pwa/icon-192.png" alt="">
+<h1>連不上手機遙控</h1>
+<p>多半是這支 iPhone 的 Tailscale 沒有開。<br>打開 Tailscale 連線後，回到這裡會自動重新連線。</p>
+<a class="primary" href="shortcuts://run-shortcut?name=Tailscale%20%E9%80%A3%E7%B7%9A">打開 Tailscale 連線</a>
+<button class="secondary" onclick="location.reload()">重試</button>
+<small id="s">每 5 秒自動重試一次</small>
+</main><script>
+// /pwa/ping.txt is public and tiny. When it answers, the tailnet is back: reload the real page.
+function check(){fetch('/pwa/ping.txt?'+Date.now(),{cache:'no-store'}).then(function(r){if(r.ok)location.reload();}).catch(function(){});}
+setInterval(check,5000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)check();});
+</script></body></html>
