@@ -1,0 +1,13 @@
+{
+  "name": "muse-android",
+  "short_name": "muse-android",
+  "start_url": "/#!action=stream&udid=PHONE_IP%3A5555&player=webcodecs&ws=wss%3A%2F%2FLISTEN_HOST%3A8000%2F%3Faction%3Dproxy-adb%26remote%3Dtcp%253A8886%26udid%3DPHONE_IP%253A5555&fitToScreen=true",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0f1630",
+  "theme_color": "#0f1630",
+  "icons": [
+    { "src": "/pwa/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/pwa/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
