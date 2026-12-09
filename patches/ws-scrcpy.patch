@@ -1,0 +1,66 @@
+diff --git a/build.config.override.json b/build.config.override.json
+index 0967ef4..429a8e2 100644
+--- a/build.config.override.json
++++ b/build.config.override.json
+@@ -1 +1,3 @@
+-{}
++{
++  "SCRCPY_LISTENS_ON_ALL_INTERFACES": false
++}
+diff --git a/src/server/Config.ts b/src/server/Config.ts
+index 37d962f..086f235 100644
+--- a/src/server/Config.ts
++++ b/src/server/Config.ts
+@@ -69,6 +69,9 @@ export class Config {
+             port,
+             redirectToSecure,
+         };
++        if (typeof config.host === 'string' && config.host) {
++            serverItem.host = config.host;
++        }
+         if (typeof options !== 'undefined') {
+             serverItem.options = options;
+         }
+diff --git a/src/server/goog-device/ScrcpyServer.ts b/src/server/goog-device/ScrcpyServer.ts
+index e7a500d..69c60e6 100644
+--- a/src/server/goog-device/ScrcpyServer.ts
++++ b/src/server/goog-device/ScrcpyServer.ts
+@@ -116,7 +116,12 @@ export class ScrcpyServer {
+         if (Array.isArray(list) && list.length) {
+             return list;
+         }
+-        await this.copyServer(device);
++        const transfer = await this.copyServer(device);
++        // wait until the jar is fully on the device before starting it
++        await new Promise<void>((resolve, reject) => {
++            transfer.on('end', () => resolve());
++            transfer.on('error', reject);
++        });
+ 
+         const params: WaitForPidParams = { tryCounter: 0, processExited: false, lookPidFile: true };
+         const runPromise = device.runShellCommandAdb(RUN_COMMAND);
+diff --git a/src/server/services/HttpServer.ts b/src/server/services/HttpServer.ts
+index f941dfc..e98a262 100644
+--- a/src/server/services/HttpServer.ts
++++ b/src/server/services/HttpServer.ts
+@@ -127,7 +127,7 @@ export class HttpServer extends TypedEmitter<HttpServerEvents> implements Servic
+                 server = http.createServer(options, currentApp);
+             }
+             this.servers.push({ server, port });
+-            server.listen(port, () => {
++            server.listen(port, serverItem.host, () => {
+                 Utils.printListeningMsg(proto, port, PATHNAME);
+             });
+         });
+diff --git a/src/types/Configuration.d.ts b/src/types/Configuration.d.ts
+index 6a9e7d1..bb07797 100644
+--- a/src/types/Configuration.d.ts
++++ b/src/types/Configuration.d.ts
+@@ -28,6 +28,7 @@ export type ExtendedServerOption = https.ServerOptions & {
+ export interface ServerItem {
+     secure: boolean;
+     port: number;
++    host?: string;
+     options?: ExtendedServerOption;
+     redirectToSecure?:
+         | {

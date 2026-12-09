@@ -1,0 +1,15 @@
+[Unit]
+Description=Keep adb connected to the phone at @PHONE_IP@:5555
+After=network-online.target tailscaled.service
+
+[Service]
+Type=oneshot
+User=@USER@
+Group=@GROUP@
+Environment=HOME=@HOME_DIR@
+Environment=PHONE_IP=@PHONE_IP@
+Environment=ADB=@ADB_DIR@/adb
+Environment=STATE_DIR=@APP_DIR@
+ExecStart=@PYTHON@ @APP_DIR@/adb-keepalive.py
+TimeoutStartSec=180
+ExecStartPost=+/bin/sh -c 'if [ -e @APP_DIR@/.tracker-dirty ]; then rm -f @APP_DIR@/.tracker-dirty; systemctl restart ws-scrcpy.service; fi'

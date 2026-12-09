@@ -1,0 +1,15 @@
+muse-android
+
+scrcpy-server/scrcpy-server.jar, scrcpy-server/scrcpy-server.1.19-ws8.orig.jar and
+scrcpy-server/ClipboardManager.java are derived from scrcpy:
+  Copyright (C) 2018 Genymobile
+  Copyright (C) 2018-2021 Romain Vimont
+  https://github.com/Genymobile/scrcpy
+via the NetrisTV fork (https://github.com/NetrisTV/scrcpy, branch feature/websocket-v1.19.x),
+licensed under the Apache License, Version 2.0:
+  http://www.apache.org/licenses/LICENSE-2.0
+ClipboardManager.java was modified in this repository to support the IClipboard
+signatures of Android 11 and later.
+
+The installer builds ws-scrcpy (https://github.com/NetrisTV/ws-scrcpy, MIT License,
+Copyright (C) 2021 by Netris, JSC) from the fork https://github.com/liyoungc/ws-scrcpy.

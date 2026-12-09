@@ -1,0 +1,25 @@
+[Unit]
+Description=ws-scrcpy web remote for Android (listens on @LISTEN_HOST@:@PORT@ only)
+Wants=network-online.target
+After=network-online.target tailscaled.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=@USER@
+Group=@GROUP@
+WorkingDirectory=@APP_DIR@/src/dist
+Environment=WS_SCRCPY_CONFIG=@APP_DIR@/config.yaml
+Environment=NODE_ENV=production
+Environment=PATH=@ADB_DIR@:/usr/local/bin:/usr/bin:/bin
+Environment=ANDROID_ADB_SERVER_ADDRESS=127.0.0.1
+Environment=ANDROID_ADB_SERVER_PORT=5037
+ExecStart=@NODE@ @APP_DIR@/src/dist/index.js
+Restart=always
+RestartSec=5
+TimeoutStopSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
