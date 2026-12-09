@@ -55,6 +55,7 @@ button{{font-size:17px;padding:12px;border:0;border-radius:10px;background:#6fd3
 <p class="err">{err}</p>
 </form>
 <script>
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
 // ws-scrcpy routes by #fragment. nginx's redirect to /login keeps the fragment, so send it back after login.
 var n=document.getElementById('next'); if(location.hash) n.value='/'+location.hash;
 </script></body></html>"""

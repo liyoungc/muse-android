@@ -64,6 +64,7 @@ Install with `LISTEN_HOST=127.0.0.1`, then put nginx on the tailnet address. `de
   Apple devices: install the CA, then enable it under *Settings › General › About › Certificate Trust Settings* (Mac: Keychain Access › Always Trust).
 - **A login page** (`deploy/login/`, a small Python service on 127.0.0.1:8099) instead of a basic-auth pop-up, so password managers can fill it. A correct password sets a 1-year cookie; nginx sends everyone without it to `/login`. The service reads two systemd credentials from `/etc/muse-android-login/` (root, mode 600): `token` (random, e.g. `openssl rand -hex 16`; the same value goes into nginx's `auth-cookie.conf`) and `password` (`user:pbkdf2_sha256$600000$<salt hex>$<hash hex>`). Ten wrong passwords in 10 minutes pause logins, and nginx rate-limits `/login`.
 - **A PWA** (`deploy/pwa/`): nginx injects the manifest and Apple meta tags into the page. Replace `PHONE_IP` and `LISTEN_HOST` in `manifest.webmanifest`; its `start_url` opens the stream directly. On iPhone: Safari › Share › Add to Home Screen. The home-screen app keeps its own cookies, so it asks for the password once.
+  A service worker (`sw.js`) shows `offline.html` when the server cannot be reached, which usually means Tailscale is off on the phone. Its button runs an iOS Shortcut named `Tailscale 連線` (create it with Tailscale's *Connect* action), and the page reloads by itself once the server answers again.
 
 If nginx binds the tailnet IP, set `net.ipv4.ip_nonlocal_bind=1` so nginx still starts when Tailscale is not up yet.
 
@@ -146,6 +147,7 @@ LISTEN_HOST=<伺服器的 tailnet IP> PHONE_IP=<手機的 tailnet IP> ./install.
 - **HTTPS**：憑證由自建的小 CA 簽發。改用 HTTPS 後，WebCodecs 播放器也會出現。CA 要加上 name constraint，只允許 tailnet 位址（指令見英文段），這樣裝置信任它之後，它也不能被拿去冒充其他網站。簽完伺服器憑證後，把 CA 私鑰刪掉。Apple 裝置要先安裝 CA，再到「設定 › 一般 › 關於本機 › 憑證信任設定」打開完整信任（Mac 則在鑰匙圈存取裡設成「永遠信任」）。
 - **登入頁**（`deploy/login/`，一個在 127.0.0.1:8099 的 Python 小服務）：取代 basic auth 的彈出視窗，讓密碼管理軟體可以自動填。密碼正確後會發一張一年有效的 cookie；沒有這張 cookie 的請求，nginx 一律導到 `/login`。服務會從 `/etc/muse-android-login/`（root，權限 600）讀兩個 systemd credential：`token`（隨機值，例如 `openssl rand -hex 16`，nginx 的 `auth-cookie.conf` 也要填同一個值）和 `password`（格式 `user:pbkdf2_sha256$600000$<salt hex>$<hash hex>`）。10 分鐘內錯 10 次就暫停登入，nginx 也對 `/login` 做了限速。
 - **PWA**（`deploy/pwa/`）：nginx 會把 manifest 和 Apple 的 meta 標籤塞進網頁。把 `manifest.webmanifest` 裡的 `PHONE_IP`、`LISTEN_HOST` 換成實際位址；`start_url` 會直接打開手機畫面。iPhone 上用 Safari › 分享 › 加入主畫面即可。桌面 App 的 cookie 跟 Safari 分開存，所以第一次打開要再登入一次。
+  另有 service worker（`sw.js`）：連不到伺服器時（通常是手機的 Tailscale 沒開）會顯示 `offline.html`。頁面上的按鈕會執行名為「Tailscale 連線」的 iOS 捷徑（用 Tailscale 的「Connect」動作建立）；伺服器一恢復回應，頁面就會自動重新載入。
 
 nginx 綁 tailnet IP 時，要設 `net.ipv4.ip_nonlocal_bind=1`，否則開機時 Tailscale 還沒起來，nginx 會啟動失敗。
 
