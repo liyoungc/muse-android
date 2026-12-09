@@ -9,6 +9,7 @@
 # PORT         web UI port (default 8000)
 # APP_DIR      install directory (default ~/ws-scrcpy-app)
 # SKIP_SYSTEMD=1  build and render the units into $APP_DIR/units, but do not install them
+# FULL_FEATURES=1 keep adb shell, file listing and DevTools in the web UI (off by default)
 set -euo pipefail
 
 : "${LISTEN_HOST:?set LISTEN_HOST, e.g. this server's tailnet IP}"
@@ -58,6 +59,16 @@ else
   echo "== cloning $REPO ($BRANCH)"
   git clone -q --branch "$BRANCH" "$REPO" "$APP_DIR/src"
 fi
+
+if [ "${FULL_FEATURES:-}" = 1 ]; then extra=true; else extra=false; fi
+cat > "$APP_DIR/src/build.config.override.json" <<JSON
+{
+  "SCRCPY_LISTENS_ON_ALL_INTERFACES": false,
+  "INCLUDE_ADB_SHELL": $extra,
+  "INCLUDE_DEV_TOOLS": $extra,
+  "INCLUDE_FILE_LISTING": $extra
+}
+JSON
 
 echo "== building (a few minutes)"
 ( cd "$APP_DIR/src" && npm ci --omit=optional --no-audit --no-fund && npm run dist ) > "$APP_DIR/build.log" 2>&1 \

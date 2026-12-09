@@ -24,7 +24,7 @@ cd muse-android
 LISTEN_HOST=<server tailnet IP> PHONE_IP=<phone tailnet IP> ./install.sh
 ```
 
-Run it as a normal user; it uses sudo only to install the systemd units. It downloads adb (x86_64; on other architectures `apt install adb` first), clones and builds the fork, writes the config, and enables `ws-scrcpy.service` and `adb-keepalive.timer`. Optional: `PORT` (default 8000), `APP_DIR` (default `~/ws-scrcpy-app`), `SKIP_SYSTEMD=1`. It refuses `LISTEN_HOST=0.0.0.0`, because anyone who can reach the port can control the phone.
+Run it as a normal user; it uses sudo only to install the systemd units. It downloads adb (x86_64; on other architectures `apt install adb` first), clones and builds the fork, writes the config, and enables `ws-scrcpy.service` and `adb-keepalive.timer`. Optional: `PORT` (default 8000), `APP_DIR` (default `~/ws-scrcpy-app`), `SKIP_SYSTEMD=1`, `FULL_FEATURES=1`. By default the build leaves out adb shell, file listing and DevTools, so the web UI can only view and control the screen. It refuses `LISTEN_HOST=0.0.0.0`, because anyone who can reach the port can control the phone.
 
 Pair once:
 
@@ -49,7 +49,19 @@ Test by hand: `PHONE_IP=<phone IP> FORCE_SCAN=1 python3 ~/ws-scrcpy-app/adb-keep
 - Over plain http, use the **H264 Converter** player. WebCodecs appears only on https or localhost (an SSH tunnel to localhost works). Broadway.js showed only a black screen in testing.
 - Wireless debugging must stay on. Android may switch it off after a reboot or a Wi‑Fi change, and nothing on the server can turn it back on.
 - Clipboard: phone → browser syncs automatically; browser → phone is sent when you paste in the stream page.
-- The web UI has no login and, by default, includes adb shell, file listing and DevTools. Keep it on a tailnet you trust, or put an authenticating reverse proxy in front.
+- The web UI itself has no login. Keep it on a tailnet you trust, or put an authenticating HTTPS reverse proxy in front (see below).
+
+## Optional: HTTPS + password in front
+
+Install with `LISTEN_HOST=127.0.0.1`, then put nginx on the tailnet address with basic auth and a certificate from a small local CA. HTTPS also makes the WebCodecs player available. Restrict the CA with a name constraint so that trusting it on your phone or laptop cannot be abused for other sites, and delete the CA key after issuing the server certificate:
+
+```bash
+openssl req -x509 -newkey rsa:3072 -nodes -days 3650 -keyout ca.key -out ca.crt \
+  -subj "/CN=muse-android local CA" -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
+  -addext "keyUsage=critical,keyCertSign,cRLSign" -addext "nameConstraints=critical,permitted;IP:100.64.0.0/255.192.0.0"
+```
+
+See `deploy/nginx-muse-android.conf` for the server block (WebSocket upgrade included). If nginx binds the tailnet IP, set `net.ipv4.ip_nonlocal_bind=1` so nginx still starts when Tailscale is not up yet. Apple devices need the CA installed and then enabled under *Settings › General › About › Certificate Trust Settings*.
 
 ## Repository layout
 
@@ -58,6 +70,7 @@ Test by hand: `PHONE_IP=<phone IP> FORCE_SCAN=1 python3 ~/ws-scrcpy-app/adb-keep
 | `install.sh` | installer |
 | `deploy/adb-keepalive.py` | adb keepalive / port rediscovery |
 | `deploy/templates/` | systemd unit templates |
+| `deploy/nginx-muse-android.conf` | optional HTTPS + basic-auth proxy |
 | `patches/ws-scrcpy.patch` | the ws-scrcpy changes as a diff against upstream `cd6cea6` |
 | `scrcpy-server/` | clipboard fix (`ClipboardManager.java`), `build.sh` that swaps that one class into the original jar without the Android SDK, the patched jar (sha256 `d2ae9562…72ac`) and the original (`752773d8…b17b`) |
 
@@ -93,7 +106,7 @@ cd muse-android
 LISTEN_HOST=<伺服器的 tailnet IP> PHONE_IP=<手機的 tailnet IP> ./install.sh
 ```
 
-用一般使用者執行，只有安裝 systemd 單元時才會用 sudo。腳本會下載 adb（x86_64；其他架構請先 `apt install adb`）、clone 並 build、寫設定檔，然後啟用 `ws-scrcpy.service` 和 `adb-keepalive.timer`。可選參數：`PORT`（預設 8000）、`APP_DIR`（預設 `~/ws-scrcpy-app`）、`SKIP_SYSTEMD=1`。它不接受 `LISTEN_HOST=0.0.0.0`，因為連得到這個埠的人就能操作手機。
+用一般使用者執行，只有安裝 systemd 單元時才會用 sudo。腳本會下載 adb（x86_64；其他架構請先 `apt install adb`）、clone 並 build、寫設定檔，然後啟用 `ws-scrcpy.service` 和 `adb-keepalive.timer`。可選參數：`PORT`（預設 8000）、`APP_DIR`（預設 `~/ws-scrcpy-app`）、`SKIP_SYSTEMD=1`、`FULL_FEATURES=1`。預設 build 會拿掉 adb shell、檔案瀏覽和 DevTools，網頁只能看畫面、操作手機。它不接受 `LISTEN_HOST=0.0.0.0`，因為連得到這個埠的人就能操作手機。
 
 第一次要配對：
 
@@ -118,7 +131,13 @@ LISTEN_HOST=<伺服器的 tailnet IP> PHONE_IP=<手機的 tailnet IP> ./install.
 - 用 http 開時請選 **H264 Converter** 播放器。WebCodecs 只在 https 或 localhost 底下出現（用 SSH tunnel 連 localhost 可以）。Broadway.js 實測只有黑畫面。
 - 手機的「無線偵錯」必須保持開啟。重開機或換 Wi‑Fi 後 Android 可能會自己關掉它，伺服器端打不開。
 - 剪貼簿：手機複製會自動同步到瀏覽器；瀏覽器到手機要在串流頁面貼上才會送過去。
-- 網頁介面沒有登入，而且預設含 adb shell、檔案瀏覽和 DevTools。請只放在你信任的 tailnet 上，或在前面加一層有驗證的反向代理。
+- 網頁本身沒有登入。請只放在你信任的 tailnet 上，或在前面加一層有驗證的 HTTPS 反向代理（見下）。
+
+## 選用：前面加 HTTPS＋帳密
+
+用 `LISTEN_HOST=127.0.0.1` 安裝，再讓 nginx 在 tailnet 位址上提供 HTTPS 和 basic auth。改用 HTTPS 後，WebCodecs 播放器也會出現。憑證用自建的小 CA 簽發，CA 要加上 name constraint，只允許 tailnet 位址（指令見英文段），這樣即使手機或筆電信任了它，也不能被拿去冒充其他網站。簽完伺服器憑證後，把 CA 私鑰刪掉。
+
+server 設定見 `deploy/nginx-muse-android.conf`，已處理 WebSocket 升級。nginx 綁 tailnet IP 時，要設 `net.ipv4.ip_nonlocal_bind=1`，否則開機時 Tailscale 還沒起來，nginx 會啟動失敗。iPhone／Mac 要先安裝 CA，再到「設定 › 一般 › 關於本機 › 憑證信任設定」打開完整信任。
 
 ## 檔案
 
@@ -127,6 +146,7 @@ LISTEN_HOST=<伺服器的 tailnet IP> PHONE_IP=<手機的 tailnet IP> ./install.
 | `install.sh` | 安裝腳本 |
 | `deploy/adb-keepalive.py` | adb 自動重連、找回無線偵錯埠 |
 | `deploy/templates/` | systemd 單元範本 |
+| `deploy/nginx-muse-android.conf` | 選用的 HTTPS＋帳密代理 |
 | `patches/ws-scrcpy.patch` | 對上游 `cd6cea6` 的 ws-scrcpy 修改 |
 | `scrcpy-server/` | 剪貼簿修正（`ClipboardManager.java`）、不需要 Android SDK、只替換那一個 class 的 `build.sh`、修好的 jar（sha256 `d2ae9562…72ac`）與原始 jar（`752773d8…b17b`） |
 
